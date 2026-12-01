@@ -70,10 +70,18 @@ def main() -> None:
         questions = questions[: args.limit]
 
     engine = Engine.load(INDEX_DIR, OllamaClient())
+    cache_path = ROOT / "eval" / ".eval_cache.json"
+    cache: dict[str, dict] = {}
+    if cache_path.exists():
+        cache = json.loads(cache_path.read_text(encoding="utf-8"))
+
     per_q: list[dict] = []
 
     for i, item in enumerate(questions, start=1):
         print(f"[{i}/{len(questions)}] {item['id']}", flush=True)
+        if item["id"] in cache:
+            per_q.append(cache[item["id"]])
+            continue
         q = item["question"]
         kws = item["answer_keywords"]
         v = engine.ask(q, mode="vector")
@@ -82,22 +90,23 @@ def main() -> None:
 
         vec_ok = is_correct(v.answer.text, kws)
         graph_ok = is_correct(g.answer.text, kws)
-        per_q.append(
-            {
-                "id": item["id"],
-                "type": item["type"],
-                "question": q,
-                "conf": conf.score,
-                "vec_ok": vec_ok,
-                "vec_nf": v.answer.not_found,
-                "vec_ms": v.timings["total_ms"],
-                "vec_tok": v.tokens,
-                "ret_ms": v.timings["retrieve_ms"],
-                "graph_ok": graph_ok,
-                "graph_ms": g.timings["total_ms"],
-                "graph_tok": g.tokens,
-            }
-        )
+        rec = {
+            "id": item["id"],
+            "type": item["type"],
+            "question": q,
+            "conf": conf.score,
+            "vec_ok": vec_ok,
+            "vec_nf": v.answer.not_found,
+            "vec_ms": v.timings["total_ms"],
+            "vec_tok": v.tokens,
+            "ret_ms": v.timings["retrieve_ms"],
+            "graph_ok": graph_ok,
+            "graph_ms": g.timings["total_ms"],
+            "graph_tok": g.tokens,
+        }
+        per_q.append(rec)
+        cache[item["id"]] = rec
+        cache_path.write_text(json.dumps(cache, indent=2), encoding="utf-8")
 
     vec_rows = [{"type": r["type"], "ok": r["vec_ok"], "ms": r["vec_ms"], "tokens": r["vec_tok"], "esc": False} for r in per_q]
     graph_rows = [{"type": r["type"], "ok": r["graph_ok"], "ms": r["graph_ms"], "tokens": r["graph_tok"], "esc": True} for r in per_q]

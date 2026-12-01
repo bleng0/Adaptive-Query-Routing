@@ -51,11 +51,16 @@ class OllamaClient:
             payload["format"] = "json"
         t0 = time.perf_counter()
         try:
-            resp = requests.post(
-                f"{self.url}/api/chat",
-                json=payload,
-                timeout=self.timeout,
-            )
+            for attempt in range(3):
+                resp = requests.post(
+                    f"{self.url}/api/chat",
+                    json=payload,
+                    timeout=self.timeout,
+                )
+                if resp.status_code >= 500 and attempt < 2:
+                    time.sleep(3)
+                    continue
+                break
             resp.raise_for_status()
         except requests.RequestException as exc:
             raise self._unavailable() from exc
@@ -84,11 +89,16 @@ class OllamaClient:
         for i in range(0, len(prepared), 32):
             batch = prepared[i : i + 32]
             try:
-                resp = requests.post(
-                    f"{self.url}/api/embed",
-                    json={"model": self.embed_model, "input": batch},
-                    timeout=self.timeout,
-                )
+                for attempt in range(3):
+                    resp = requests.post(
+                        f"{self.url}/api/embed",
+                        json={"model": self.embed_model, "input": batch},
+                        timeout=self.timeout,
+                    )
+                    if resp.status_code >= 500 and attempt < 2:
+                        time.sleep(3)
+                        continue
+                    break
                 resp.raise_for_status()
             except requests.RequestException as exc:
                 raise self._unavailable() from exc
