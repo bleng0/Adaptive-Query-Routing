@@ -54,14 +54,46 @@
           <textarea id="question" rows="3" placeholder="Ask a question about Halcyon Widgetworks…"></textarea>
           <div class="ask-actions">
             <button class="btn primary" id="ask-btn" type="submit" disabled>Ask ↗</button>
-            <div class="samples" aria-label="Sample questions">
-              <button class="chip sample-chip" type="button" data-q="How many days of annual leave do employees get?">Annual leave</button>
-              <button class="chip sample-chip" type="button" data-q="What is CloudNest's uptime SLA?">CloudNest SLA</button>
-              <button class="chip sample-chip" type="button" data-q="When does the Ledgerly contract renew?">Ledgerly renewal</button>
-              <button class="chip sample-chip" type="button" data-q="Who, by name, performs the annual security review of the payroll software vendor?">Payroll security review</button>
-              <button class="chip sample-chip" type="button" data-q="Who, by name, owns the contract of the vendor whose outage delayed payroll in August 2026?">Outage contract owner</button>
-              <button class="chip sample-chip" type="button" data-q="If Ledgerly fails its security review, who by name must pause its renewal?">Pause Ledgerly renewal</button>
+            <div class="sample-groups" aria-label="Sample questions">
+              <div class="sample-group">
+                <div class="sample-head"><span class="chip lime">Hybrid</span><span>Direct fact in one doc (fast, no graph)</span></div>
+                <div class="samples">
+                  <button class="chip sample-chip" type="button" data-q="How many days of annual leave do employees get?">Annual leave days</button>
+                  <button class="chip sample-chip" type="button" data-q="What is CloudNest's uptime SLA?">CloudNest SLA</button>
+                  <button class="chip sample-chip" type="button" data-q="What is the policy code for the Corporate Travel Policy?">Travel policy code</button>
+                </div>
+              </div>
+              <div class="sample-group">
+                <div class="sample-head"><span class="chip violet">Hybrid → Graph</span><span>Connects roles, vendors &amp; people across docs (builds graph)</span></div>
+                <div class="samples">
+                  <button class="chip sample-chip" type="button" data-q="Who, by name, was the incident commander for INC-2026-014?">Incident commander (by name)</button>
+                  <button class="chip sample-chip" type="button" data-q="Who does the incident commander of INC-2026-014 report to, by name?">Commander's manager (3-hop)</button>
+                  <button class="chip sample-chip" type="button" data-q="Who, by name, signs off a purchase of ₹3,00,000?">Purchase sign-off (by name)</button>
+                </div>
+              </div>
+              <div class="sample-group">
+                <div class="sample-head"><span class="chip">Not found</span><span>Tests safe refusal when data is missing</span></div>
+                <div class="samples">
+                  <button class="chip sample-chip" type="button" data-q="What is the Wi-Fi password for the Bengaluru office?">Office Wi-Fi password</button>
+                </div>
+              </div>
             </div>
+            <details class="guide-box panel">
+              <summary class="guide-sum">How to frame questions from the company data</summary>
+              <div class="guide-body">
+                <p class="lbl">How the 10 docs connect</p>
+                <ul>
+                  <li><b>Policies &amp; Incidents</b> (<code>POL-FIN-07</code>, <code>POL-PRC-02</code>, <code>POL-IT-11</code>, <code>POL-HR-03</code>, <code>POL-TRV-04</code>, <code>INC-2026-014</code>) — rules and events written by <em>role</em> or <em>vendor type</em> (never person names).</li>
+                  <li><b>Vendors &amp; Contracts</b> (<code>Ledgerly</code>, <code>CloudNest</code>, <code>SwiftCab</code>) — links each vendor to its category, SLA/region/renewal date, and contract-owner role.</li>
+                  <li><b>Org Chart</b> — maps each role to a person's name and manager (<em>Priya Nair</em>, <em>Rohan Kulkarni</em>, <em>Karthik Rao</em>, <em>Anita Desai</em>, <em>Vikram Shah</em>, <em>Meera Joshi</em>).</li>
+                </ul>
+                <p class="lbl">Question formulas</p>
+                <ul>
+                  <li><b>Fast Hybrid (1 doc):</b> "What is [Vendor]'s [SLA / region / renewal]?" or "What is the [limit / notice period / policy code] for [policy]?"</li>
+                  <li><b>Graph Escalation (2–3 docs):</b> "Who, by name, [approves / owns / reviews] [policy or vendor]?" or "Who does the [role / incident commander] report to, by name?"</li>
+                </ul>
+              </div>
+            </details>
           </div>
         </form>
       </section>
