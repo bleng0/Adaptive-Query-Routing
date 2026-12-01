@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RouteLens — Adaptive Query Routing</title>
+<link rel="stylesheet" href="/ui/ophanim.css">
+<link rel="stylesheet" href="/ui/app.css">
+</head>
+<body>
+<a class="skip" href="#info">Skip to query panel</a>
+<header class="top">
+  <a class="logo" href="/" aria-label="RouteLens home"><span class="word">ROUTELENS</span></a>
+  <span class="crumb lbl">/ <b>adaptive query routing</b></span>
+  <span class="chip" id="stats-chip" role="status">— docs · — chunks · — nodes</span>
+  <span class="spacer"></span>
+  <div class="tools" role="group" aria-label="Routing mode">
+    <button class="tbtn mode-btn" type="button" data-mode="auto" aria-pressed="true">Auto</button>
+    <button class="tbtn mode-btn" type="button" data-mode="vector" aria-pressed="false">Hybrid only</button>
+    <button class="tbtn mode-btn" type="button" data-mode="graph" aria-pressed="false">Graph only</button>
+  </div>
+  <button class="tbtn" type="button" id="eval-toggle" aria-pressed="false">Eval</button>
+  <a class="toplink lbl" href="/docs">API docs</a>
+</header>
+
+<main class="split" id="split" style="--left:55%">
+  <section class="pane graph-pane" aria-labelledby="g-h">
+    <div class="pane-head">
+      <div>
+        <h1 id="g-h">Evidence graph</h1>
+        <p class="lbl"><span id="g-count">Ask a question to inspect evidence</span></p>
+      </div>
+      <div class="tools" role="toolbar" aria-label="Graph controls">
+        <button class="tbtn" id="zin" type="button" aria-label="Zoom in" disabled>+</button>
+        <button class="tbtn" id="zout" type="button" aria-label="Zoom out" disabled>−</button>
+        <button class="tbtn" id="fit" type="button" disabled>Fit</button>
+      </div>
+    </div>
+    <div id="cy" role="img" aria-label="Evidence subgraph"></div>
+    <div class="graph-empty" id="graph-empty">
+      <p class="lbl" id="empty-title">No graph needed</p>
+      <p class="empty-desc" id="empty-desc">Ask a question or run in Auto mode. GraphRAG is only invoked when hybrid confidence is low.</p>
+    </div>
+  </section>
+
+  <div class="divider" id="divider" role="separator" aria-orientation="vertical" aria-label="Resize graph and panel (arrow keys, Home and End)" aria-controls="info" aria-valuemin="30" aria-valuemax="80" aria-valuenow="55" tabindex="0"><span></span></div>
+
+  <section class="pane info-pane" id="info" aria-label="Query, routing decision, answer and sources">
+    <div id="query-view">
+      <section class="block" aria-labelledby="h1">
+        <p class="lbl" id="h1"><span class="num">/01</span> Ask</p>
+        <form id="ask-form">
+          <label class="sr-only" for="question">Your question</label>
+          <textarea id="question" rows="3" placeholder="Ask a question about Halcyon Widgetworks…"></textarea>
+          <div class="ask-actions">
+            <button class="btn primary" id="ask-btn" type="submit" disabled>Ask ↗</button>
+            <div class="samples" aria-label="Sample questions">
+              <button class="chip sample-chip" type="button" data-q="How many days of annual leave do employees get?">Annual leave</button>
+              <button class="chip sample-chip" type="button" data-q="What is CloudNest's uptime SLA?">CloudNest SLA</button>
+              <button class="chip sample-chip" type="button" data-q="When does the Ledgerly contract renew?">Ledgerly renewal</button>
+              <button class="chip sample-chip" type="button" data-q="Who, by name, performs the annual security review of the payroll software vendor?">Payroll security review</button>
+              <button class="chip sample-chip" type="button" data-q="Who, by name, owns the contract of the vendor whose outage delayed payroll in August 2026?">Outage contract owner</button>
+              <button class="chip sample-chip" type="button" data-q="If Ledgerly fails its security review, who by name must pause its renewal?">Pause Ledgerly renewal</button>
+            </div>
+          </div>
+        </form>
+      </section>
+
+      <div id="results-wrap">
+        <section class="block" aria-labelledby="h2">
+          <p class="lbl" id="h2"><span class="num">/02</span> Route</p>
+          <div class="route-row">
+            <p class="route-title" id="route-title">—</p>
+            <span class="chip" id="stage-chip" hidden>—</span>
+          </div>
+          <div id="conf-box" hidden>
+            <div class="conf-bar-wrap">
+              <div class="conf-bar"><div class="conf-fill" id="conf-fill"></div><div class="conf-tick" id="conf-tick"></div></div>
+              <span class="num" id="conf-val">0.00</span>
+            </div>
+            <div class="mini-grid">
+              <div class="mini"><span>Top sim</span><div class="mbar"><div id="m-sim"></div></div><b id="v-sim">0.00</b></div>
+              <div class="mini"><span>Agreement</span><div class="mbar"><div id="m-agr"></div></div><b id="v-agr">0.00</b></div>
+              <div class="mini"><span>Coverage</span><div class="mbar"><div id="m-cov"></div></div><b id="v-cov">0.00</b></div>
+              <div class="mini"><span>Cue penalty</span><div class="mbar"><div id="m-cue"></div></div><b id="v-cue">0.00</b></div>
+            </div>
+            <ol class="reasons" id="reasons"></ol>
+          </div>
+        </section>
+
+        <section class="block" aria-labelledby="h3">
+          <p class="lbl" id="h3"><span class="num">/03</span> Answer</p>
+          <div class="answer-text" id="answer-text"><p class="hint">Submit a question to see the cited answer.</p></div>
+        </section>
+
+        <section class="block" aria-labelledby="h4">
+          <p class="lbl" id="h4"><span class="num">/04</span> Sources</p>
+          <div id="sources-list"><p class="hint">No sources yet.</p></div>
+        </section>
+
+        <section class="block" aria-labelledby="h5">
+          <p class="lbl" id="h5"><span class="num">/05</span> Cost</p>
+          <div class="cost-grid">
+            <div class="tile"><span class="lbl">Total</span><b id="c-total">—</b></div>
+            <div class="tile"><span class="lbl">Retrieval</span><b id="c-ret">—</b></div>
+            <div class="tile"><span class="lbl">Graph</span><b id="c-graph">—</b></div>
+            <div class="tile"><span class="lbl">Tokens</span><b id="c-tok">—</b></div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div id="eval-view" hidden>
+      <section class="block">
+        <p class="lbl"><span class="num">/EV</span> Evaluation &amp; threshold sweep</p>
+        <div id="eval-content"><p class="hint">Loading evaluation…</p></div>
+      </section>
+    </div>
+  </section>
+</main>
+
+<footer class="status">
+  <span class="conn" id="conn" role="status"><span class="dot"></span> <span id="conn-t">Ready</span></span>
+  <span class="updated" id="model-info">Model — · Threshold —</span>
+  <span class="err-banner" id="err-banner" hidden></span>
+</footer>
+
+<script src="/ui/vendor/cytoscape.min.js"></script>
+<script src="/ui/app.js"></script>
+</body>
+</html>
