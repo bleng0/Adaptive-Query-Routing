@@ -12,7 +12,7 @@
 
   const INK = '#060606', PAPER = '#F8F8F8', LIME = '#D7F15B', VIOLET = '#7A3FE0';
   const cy = cytoscape({
-    container: $('cy'), minZoom: 0.3, maxZoom: 2.5,
+    container: $('cy'), minZoom: 0.2, maxZoom: 2.5,
     style: [
       { selector: 'node', style: { label: 'data(label)', 'font-family': 'JetBrains Mono, monospace', 'font-size': 12, 'font-weight': 700, color: INK,
           'text-valign': 'center', 'text-halign': 'center', 'text-wrap': 'wrap', 'text-max-width': 110,
@@ -28,6 +28,42 @@
   function fitView() {
     cy.fit(undefined, 40);
     if (cy.zoom() > 1.4) { cy.zoom(1.4); cy.center(); }
+  }
+  /* cose ignores box and label size, so push whatever overlaps apart. Line labels sit
+     midway between their two boxes, so moving a label moves both boxes. */
+  function separateNodes() {
+    const gap = 16;
+    const boxes = cy.nodes().map(n => {
+      const d = n.layoutDimensions({ nodeDimensionsIncludeLabels: true });
+      return { n, x: n.position('x'), y: n.position('y'), w: d.w + gap, h: d.h + gap, move(dx, dy) { this.x += dx; this.y += dy; } };
+    });
+    const boxOf = new Map(boxes.map(b => [b.n.id(), b]));
+    const labels = cy.edges().filter(e => !e.isLoop()).map(e => {
+      const s = boxOf.get(e.source().id()), t = boxOf.get(e.target().id());
+      return {
+        s, t, w: e.data('relation').length * 6 + 4, h: 14,
+        get x() { return (s.x + t.x) / 2; }, get y() { return (s.y + t.y) / 2; },
+        move(dx, dy) { s.move(dx, dy); t.move(dx, dy); },
+      };
+    });
+    const sameLine = (a, b) => a.s && b.s && ((a.s === b.s && a.t === b.t) || (a.s === b.t && a.t === b.s));
+    const pushApart = items => {
+      let moved = false;
+      items.forEach((a, i) => items.slice(i + 1).forEach(b => {
+        if (sameLine(a, b)) return;
+        const dx = b.x - a.x, dy = b.y - a.y;
+        const overX = (a.w + b.w) / 2 - Math.abs(dx), overY = (a.h + b.h) / 2 - Math.abs(dy);
+        if (overX <= 0.01 || overY <= 0.01) return;
+        moved = true;
+        const px = overX < overY ? Math.sign(dx || 1) * (overX / 2 + 0.01) : 0;
+        const py = overX < overY ? 0 : Math.sign(dy || 1) * (overY / 2 + 0.01);
+        a.move(-px, -py); b.move(px, py);
+      }));
+      return moved;
+    };
+    for (let pass = 0; pass < 300 && pushApart([...boxes, ...labels]); pass++);
+    for (let pass = 0; pass < 1000 && pushApart(boxes); pass++);
+    boxes.forEach(b => b.n.position({ x: b.x, y: b.y }));
   }
   $('zin').onclick = () => cy.zoom({ level: cy.zoom() * 1.2, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } });
   $('zout').onclick = () => cy.zoom({ level: cy.zoom() / 1.2, renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 } });
@@ -113,6 +149,7 @@
     cy.elements().remove();
     cy.add([...nodeMap.values(), ...edges]);
     cy.layout({ name: 'cose', animate: false, padding: 30 }).run();
+    separateNodes();
     fitView();
     $('g-count').textContent = `${nodeMap.size} nodes · ${edges.length} edges`;
   }
