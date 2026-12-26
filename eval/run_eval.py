@@ -40,9 +40,9 @@ def _auto_cost(
     threshold: float,
 ) -> tuple[int, int]:
     if conf < threshold:
-        return ret_ms + graph_ms, graph_tok
+        return graph_ms, graph_tok
     if vec_nf:
-        return vec_ms + graph_ms, vec_tok + graph_tok
+        return vec_ms + graph_ms - ret_ms, vec_tok + graph_tok
     return vec_ms, vec_tok
 
 
