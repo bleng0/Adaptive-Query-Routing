@@ -81,7 +81,8 @@
 
   let mode = 'auto';
   let loading = false;
-  let thresholdVal = 0.55;
+  let defaultThreshold = 0.7;
+  let usedThreshold = 0.7;  // the one behind the result on screen
 
   function syncAskBtn() {
     $('ask-btn').disabled = loading || !$('question').value.trim();
@@ -92,8 +93,36 @@
     btn.addEventListener('click', () => {
       mode = btn.dataset.mode;
       document.querySelectorAll('.mode-btn').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+      syncThreshold();
     });
   });
+
+  /* confidence threshold: sent with each question, used in Auto mode only */
+  const thr = $('thr');
+  function syncThreshold() {
+    const v = Number(thr.value), auto = mode === 'auto';
+    thr.disabled = !auto;
+    $('thr-box').classList.toggle('off', !auto);
+    $('thr-val').textContent = v.toFixed(2);
+    $('thr-reset').hidden = !auto || v === defaultThreshold;
+    $('thr-note').textContent = !auto ? 'Only used in Auto mode.'
+      : v === 0 ? 'The graph is used only when hybrid search finds no answer.'
+      : v === 1 ? 'Practically every question goes to the graph.'
+      : `Questions scoring below ${v.toFixed(2)} go to the graph.`;
+  }
+  function thresholdChanged() {
+    session.auto.clear();  // a score mixing thresholds would mean nothing
+    if (mode === 'auto') $('a-session').textContent = '—';
+  }
+  thr.addEventListener('input', syncThreshold);
+  thr.addEventListener('change', thresholdChanged);
+  $('thr-reset').addEventListener('click', () => {
+    thr.value = defaultThreshold;
+    syncThreshold();
+    thresholdChanged();
+    thr.focus();
+  });
+  syncThreshold();
 
   document.querySelectorAll('.sample-chip').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -154,6 +183,57 @@
     $('g-count').textContent = `${nodeMap.size} nodes · ${edges.length} edges`;
   }
 
+  /* accuracy: compare the answer with a known one from answer_key.json */
+  const qKey = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const answerKey = get('/ui/answer_key.json')
+    .then(rows => new Map(rows.map(r => [qKey(r.question), r.expect])))
+    .catch(() => null);
+  const session = { auto: new Map(), vector: new Map(), graph: new Map() };
+  const modeNames = { auto: 'Auto', vector: 'Hybrid only', graph: 'Graph only' };
+
+  // "3" must not match inside "30" or "3,000"
+  function hasFact(text, fact) {
+    const f = fact.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const pre = /^\d/.test(fact) ? '(?<!\\d|\\d[.,:])' : '';
+    const post = /\d$/.test(fact) ? '(?!\\d|[.,:]\\d)' : '';
+    return new RegExp(pre + f + post, 'i').test(text);
+  }
+
+  async function renderAccuracy(res) {
+    const key = await answerKey;
+    const expect = key && key.get(qKey(res.question));
+    const chip = $('a-chip');
+    const runs = session[res.mode] || session.auto;
+
+    if (!expect) {
+      $('a-score').textContent = '—';
+      $('a-match').textContent = '—';
+      chip.hidden = false; chip.className = 'chip'; chip.textContent = 'Not graded';
+      $('a-note').textContent = key
+        ? 'No known answer for this question, so its accuracy cannot be measured.'
+        : 'The answer key could not be loaded.';
+    } else {
+      const text = res.answer.text.replace(/\[\d+(?:\s*,\s*\d+)*\]/g, ' ');
+      const total = expect.length || 1;
+      const hit = expect.length
+        ? (res.answer.not_found ? 0 : expect.filter(f => hasFact(text, f)).length)
+        : Number(res.answer.not_found);
+      runs.set(qKey(res.question), hit === total);
+      $('a-score').textContent = `${Math.round((hit / total) * 100)}%`;
+      $('a-match').textContent = expect.length ? `${hit} of ${total}` : 'None expected';
+      chip.hidden = false;
+      chip.className = hit === total ? 'chip lime' : hit ? 'chip' : 'chip red';
+      chip.textContent = hit === total ? 'Correct' : hit ? 'Partly correct' : 'Incorrect';
+      $('a-note').textContent = expect.length
+        ? `Expected: ${expect.join(', ')}`
+        : 'Expected: not found, because the documents do not contain this answer.';
+    }
+
+    const ok = [...runs.values()].filter(Boolean).length;
+    $('a-session-lbl').textContent = `Session · ${modeNames[res.mode] || 'Auto'}`;
+    $('a-session').textContent = runs.size ? `${ok}/${runs.size} · ${Math.round((ok / runs.size) * 100)}%` : '—';
+  }
+
   function renderResult(res) {
     const rt = $('route-title');
     rt.innerHTML = res.route === 'vector→graph'
@@ -177,7 +257,7 @@
       cb.hidden = false;
       const c = res.confidence;
       $('conf-fill').style.width = `${Math.round(c.score * 100)}%`;
-      $('conf-tick').style.left = `${Math.round(thresholdVal * 100)}%`;
+      $('conf-tick').style.left = `${Math.round(usedThreshold * 100)}%`;
       $('conf-val').textContent = c.score.toFixed(2);
       $('m-sim').style.width = `${Math.round(c.top_sim * 100)}%`; $('v-sim').textContent = c.top_sim.toFixed(2);
       $('m-agr').style.width = `${Math.round(c.agreement * 100)}%`; $('v-agr').textContent = c.agreement.toFixed(2);
@@ -232,12 +312,14 @@
     $('c-ret').textContent = `${res.timings.retrieve_ms} ms`;
     $('c-graph').textContent = `${res.timings.graph_ms} ms`;
     $('c-tok').textContent = `${res.tokens}`;
+    renderAccuracy(res);
 
     renderGraph(res);
   }
 
   async function askQuestion(q) {
     loading = true;
+    const threshold = Number(thr.value);
     syncAskBtn();
     $('err-banner').hidden = true;
     $('route-title').textContent = 'Searching…';
@@ -247,10 +329,11 @@
       const res = await fetch('/api/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: q, mode }),
+        body: JSON.stringify({ question: q, mode, threshold }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || `Error ${res.status}`);
+      usedThreshold = threshold;
       renderResult(data);
     } catch (e) {
       $('err-banner').textContent = e.message;
@@ -297,9 +380,11 @@
   });
 
   get('/api/stats').then(s => {
-    thresholdVal = s.threshold;
+    defaultThreshold = s.threshold;
+    thr.value = s.threshold;
+    syncThreshold();
     $('stats-chip').textContent = `${s.docs} docs · ${s.chunks} chunks · ${s.nodes} nodes`;
-    $('model-info').textContent = `${s.llm_model} · Threshold ${s.threshold}`;
+    $('model-info').textContent = `${s.llm_model} · Default threshold ${s.threshold}`;
   }).catch(() => {});
 
   /* resizable split */

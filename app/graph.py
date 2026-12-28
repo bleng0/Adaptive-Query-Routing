@@ -1,7 +1,6 @@
 import hashlib
 import json
 import re
-from collections import deque
 from pathlib import Path
 
 import networkx as nx
@@ -49,11 +48,11 @@ def extract_triples(
 
     for i, chunk in enumerate(chunks, start=1):
         print(f"[{i}/{total}] {chunk.id}", flush=True)
-        key = hashlib.sha1(chunk.text.encode("utf-8")).hexdigest()
+        key = hashlib.sha1(chunk.index_text.encode("utf-8")).hexdigest()
         if key in cache:
             raw_list = cache[key]
         else:
-            out = client.chat(EXTRACT_PROMPT.format(text=chunk.text), json_mode=True)
+            out = client.chat(EXTRACT_PROMPT.format(text=chunk.index_text), json_mode=True)
             try:
                 parsed = json.loads(out.text)
                 raw_list = parsed["triples"]
@@ -133,81 +132,85 @@ def query_seed_nodes(query: str, g: nx.MultiDiGraph) -> list[str]:
     return seeds
 
 
+# Relations that say what an entity is, e.g. "Vikram Shah - is - IT Security Lead".
+_DEFINES = re.compile(
+    r"(is|is an?|is the|serves as|has title|has role|belongs to category|is category)",
+    re.IGNORECASE,
+)
+# An entity found in more chunks than this is too general to be worth following.
+_MAX_ENTITY_CHUNKS = 10
+
+
+def _position(entity: str, text: str) -> int:
+    m = re.search(rf"(?<!\w){re.escape(entity)}(?!\w)", text, re.IGNORECASE)
+    return m.start() if m else -1
+
+
+def entity_definitions(g: nx.MultiDiGraph, chunks_by_id: dict[str, Chunk]) -> dict[str, list[str]]:
+    """Map each linking entity to the ids of the chunks that define it."""
+    found: dict[str, set[str]] = {}
+    for u, v, data in g.edges(data=True):
+        if data.get("chunk_id") in chunks_by_id and _DEFINES.fullmatch(data.get("relation", "").strip()):
+            for node in (u, v):
+                if len(node) >= 3:
+                    found.setdefault(node, set()).add(data["chunk_id"])
+
+    order = {cid: i for i, cid in enumerate(chunks_by_id)}
+    texts = [c.index_text for c in chunks_by_id.values()]
+    definitions: dict[str, list[str]] = {}
+    for entity, cids in found.items():
+        n_chunks = sum(1 for t in texts if _position(entity, t) >= 0)
+        # In one chunk only, the entity links nothing to anything.
+        if 2 <= n_chunks <= _MAX_ENTITY_CHUNKS:
+            definitions[entity] = sorted(cids, key=order.__getitem__)
+    return definitions
+
+
 def graph_search(
     query: str,
     g: nx.MultiDiGraph,
     chunks_by_id: dict[str, Chunk],
     seed_hits: list[Hit],
-    hops: int = 2,
+    max_hits: int = 3,
+    max_linked: int = 3,
     max_edges: int = 40,
-    max_chunks: int = 6,
 ) -> GraphResult:
-    q_seeds = query_seed_nodes(query, g)
-    hit_cids = {h.chunk.id for h in seed_hits[:3]}
-    r_seeds: list[str] = []
-    if hit_cids:
-        for u, v, data in g.edges(data=True):
-            if data.get("chunk_id") in hit_cids:
-                r_seeds.extend([u, v])
+    """Start from the best hits and follow the roles and vendors they mention.
 
-    seeds: list[str] = []
-    seen_seeds: set[str] = set()
-    for s in q_seeds + r_seeds:
-        if s not in seen_seeds:
-            seen_seeds.add(s)
-            seeds.append(s)
+    For each entity in the question, then in each chunk, add the chunk that defines
+    it. Added chunks are read too, so role -> person -> manager chains are followed.
+    """
+    chunks = [h.chunk for h in seed_hits[:max_hits]]
+    chosen = {c.id for c in chunks}
+    definitions = entity_definitions(g, chunks_by_id)
+    texts = [query] + [c.index_text for c in chunks]
+    seeds = query_seed_nodes(query, g)
+    limit = len(chunks) + max_linked
 
-    if not seeds:
-        return GraphResult(seeds=[], nodes=[], edges=[], chunks=[])
+    i = 0
+    while i < len(texts) and len(chunks) < limit:
+        mentioned = [(_position(e, texts[i]), e) for e in definitions]
+        for _, entity in sorted((pos, e) for pos, e in mentioned if pos >= 0):
+            for cid in definitions[entity]:
+                if cid not in chosen and len(chunks) < limit:
+                    chosen.add(cid)
+                    chunks.append(chunks_by_id[cid])
+                    texts.append(chunks_by_id[cid].index_text)
+                    if entity not in seeds:
+                        seeds.append(entity)
+        i += 1
 
-    collected_edges: list[Triple] = []
-    seen_edge_keys: set[tuple[str, str, str, str]] = set()
-    visited: set[str] = set(seeds)
-    queue: deque[tuple[str, int]] = deque((s, 0) for s in seeds)
-
-    while queue and len(collected_edges) < max_edges:
-        node, depth = queue.popleft()
-        if depth >= hops:
-            continue
-        neighbors: list[tuple[str, str, str, str, str]] = []
-        for _, v, data in g.out_edges(node, data=True):
-            neighbors.append((v, node, v, data.get("relation", ""), data.get("chunk_id", "")))
-        for u, _, data in g.in_edges(node, data=True):
-            neighbors.append((u, u, node, data.get("relation", ""), data.get("chunk_id", "")))
-
-        for nbr, h_node, t_node, rel, cid in neighbors:
-            ekey = (h_node, rel, t_node, cid)
-            if ekey not in seen_edge_keys:
-                seen_edge_keys.add(ekey)
-                h_label = g.nodes[h_node].get("label", h_node)
-                t_label = g.nodes[t_node].get("label", t_node)
-                collected_edges.append(Triple(head=h_label, relation=rel, tail=t_label, chunk_id=cid))
-                if len(collected_edges) >= max_edges:
-                    break
-            if nbr not in visited:
-                visited.add(nbr)
-                queue.append((nbr, depth + 1))
-
-    chunk_counts: dict[str, int] = {}
-    chunk_first_idx: dict[str, int] = {}
-    for idx, e in enumerate(collected_edges):
-        if e.chunk_id in chunks_by_id:
-            chunk_counts[e.chunk_id] = chunk_counts.get(e.chunk_id, 0) + 1
-            if e.chunk_id not in chunk_first_idx:
-                chunk_first_idx[e.chunk_id] = idx
-
-    ranked_cids = sorted(
-        chunk_counts.keys(),
-        key=lambda cid: (-chunk_counts[cid], chunk_first_idx[cid]),
-    )[:max_chunks]
-    chunks = [chunks_by_id[cid] for cid in ranked_cids]
-
-    nodes_set: list[str] = []
-    seen_nodes: set[str] = set()
-    for e in collected_edges:
-        for n in (norm(e.head), norm(e.tail)):
-            if n not in seen_nodes:
-                seen_nodes.add(n)
-                nodes_set.append(n)
-
-    return GraphResult(seeds=seeds, nodes=nodes_set, edges=collected_edges, chunks=chunks)
+    # The facts shown in the evidence graph: those about the entities that were followed.
+    seed_set = set(seeds)
+    edges = [
+        Triple(
+            head=g.nodes[u].get("label", u),
+            relation=data.get("relation", ""),
+            tail=g.nodes[v].get("label", v),
+            chunk_id=data["chunk_id"],
+        )
+        for u, v, data in g.edges(data=True)
+        if data.get("chunk_id") in chosen and (u in seed_set or v in seed_set)
+    ][:max_edges]
+    nodes = list(dict.fromkeys(n for e in edges for n in (norm(e.head), norm(e.tail))))
+    return GraphResult(seeds=seeds, nodes=nodes, edges=edges, chunks=chunks)

@@ -54,6 +54,18 @@
           <textarea id="question" rows="3" placeholder="Ask a question about Halcyon Widgetworks…"></textarea>
           <div class="ask-actions">
             <button class="btn primary" id="ask-btn" type="submit" disabled>Ask ↗</button>
+            <div class="thr-box" id="thr-box">
+              <div class="thr-head">
+                <label class="lbl" for="thr">Confidence needed to skip the graph</label>
+                <output class="thr-val" id="thr-val" for="thr">0.70</output>
+              </div>
+              <input type="range" id="thr" min="0" max="1" step="0.05" value="0.7" aria-describedby="thr-note">
+              <div class="thr-ends" aria-hidden="true"><span>Mostly hybrid</span><span>Always graph</span></div>
+              <div class="thr-foot">
+                <p class="hint" id="thr-note"></p>
+                <button type="button" class="toggle-chunk" id="thr-reset" hidden>Reset</button>
+              </div>
+            </div>
             <div class="sample-groups" aria-label="Sample questions">
               <div class="sample-group">
                 <div class="sample-head"><span class="chip lime">Hybrid</span><span>Direct fact in one doc (fast, no graph)</span></div>
@@ -143,6 +155,16 @@
             <div class="tile"><span class="lbl">Graph</span><b id="c-graph">—</b></div>
             <div class="tile"><span class="lbl">Tokens</span><b id="c-tok">—</b></div>
           </div>
+        </section>
+
+        <section class="block" aria-labelledby="h6">
+          <p class="lbl" id="h6"><span class="num">/06</span> Accuracy</p>
+          <div class="acc-grid">
+            <div class="tile"><span class="lbl">This answer</span><b id="a-score">—</b></div>
+            <div class="tile"><span class="lbl">Facts matched</span><b id="a-match">—</b></div>
+            <div class="tile"><span class="lbl" id="a-session-lbl">Session</span><b id="a-session">—</b></div>
+          </div>
+          <div class="acc-note"><span class="chip" id="a-chip" hidden></span><p class="hint" id="a-note">Checked against a known answer when there is one.</p></div>
         </section>
       </div>
     </div>

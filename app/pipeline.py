@@ -11,6 +11,9 @@ from app.graph import graph_search, load_graph
 from app.hybrid import HybridIndex
 from app.models import AskResult, Chunk
 
+# All 5 hits feed the confidence score; only the best 3 are sent to the LLM.
+ANSWER_CHUNKS = 3
+
 
 class Engine:
     def __init__(
@@ -40,11 +43,13 @@ class Engine:
         g = load_graph(index_dir)
         return cls(index=index, g=g, chunks_by_id=chunks_by_id, client=client, threshold=threshold)
 
-    def ask(self, question: str, mode: str = "auto") -> AskResult:
+    def ask(self, question: str, mode: str = "auto", threshold: float | None = None) -> AskResult:
         if not question or not question.strip():
             raise ValueError("Question is empty")
         if mode not in {"auto", "vector", "graph"}:
             raise ValueError(f"Invalid mode: {mode}")
+        if threshold is None:
+            threshold = self.threshold
 
         t_total = time.perf_counter()
         t_ret = time.perf_counter()
@@ -56,7 +61,7 @@ class Engine:
         tokens = 0
 
         if mode == "vector":
-            ans = answer(question, [h.chunk for h in hits], self.client)
+            ans = answer(question, [h.chunk for h in hits[:ANSWER_CHUNKS]], self.client)
             llm_ms += ans.ms
             tokens += ans.tokens
             total_ms = int((time.perf_counter() - t_total) * 1000)
@@ -83,7 +88,7 @@ class Engine:
             t_g = time.perf_counter()
             gr = graph_search(question, self.g, self.chunks_by_id, hits)
             graph_ms = int((time.perf_counter() - t_g) * 1000)
-            ans = answer(question, gr.chunks, self.client, facts=gr.edges)
+            ans = answer(question, gr.chunks, self.client)
             llm_ms += ans.ms
             tokens += ans.tokens
             total_ms = int((time.perf_counter() - t_total) * 1000)
@@ -106,12 +111,12 @@ class Engine:
                 tokens=tokens,
             )
 
-        conf = score(question, hits, self.g, threshold=self.threshold)
-        if conf.score < self.threshold:
+        conf = score(question, hits, self.g, threshold=threshold)
+        if conf.score < threshold:
             t_g = time.perf_counter()
             gr = graph_search(question, self.g, self.chunks_by_id, hits)
             graph_ms = int((time.perf_counter() - t_g) * 1000)
-            ans = answer(question, gr.chunks, self.client, facts=gr.edges)
+            ans = answer(question, gr.chunks, self.client)
             llm_ms += ans.ms
             tokens += ans.tokens
             total_ms = int((time.perf_counter() - t_total) * 1000)
@@ -134,7 +139,7 @@ class Engine:
                 tokens=tokens,
             )
 
-        ans = answer(question, [h.chunk for h in hits], self.client)
+        ans = answer(question, [h.chunk for h in hits[:ANSWER_CHUNKS]], self.client)
         llm_ms += ans.ms
         tokens += ans.tokens
         if ans.not_found:
@@ -142,7 +147,7 @@ class Engine:
             t_g = time.perf_counter()
             gr = graph_search(question, self.g, self.chunks_by_id, hits)
             graph_ms = int((time.perf_counter() - t_g) * 1000)
-            ans = answer(question, gr.chunks, self.client, facts=gr.edges)
+            ans = answer(question, gr.chunks, self.client)
             llm_ms += ans.ms
             tokens += ans.tokens
             total_ms = int((time.perf_counter() - t_total) * 1000)

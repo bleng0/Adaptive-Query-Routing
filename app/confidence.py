@@ -40,7 +40,7 @@ def score(
     agreement = agree_count / 5.0
 
     seeds = query_seed_nodes(query, g)
-    hit_texts = [h.chunk.text.lower() for h in hits[:5]]
+    hit_texts = [h.chunk.index_text.lower() for h in hits[:5]]
     if not seeds:
         coverage = 1.0
         cov_found = 0

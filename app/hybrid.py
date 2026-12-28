@@ -32,7 +32,7 @@ class HybridIndex:
         path.mkdir(parents=True, exist_ok=True)
         self.chunks = list(chunks)
         self.chunks_by_id = {c.id: c for c in self.chunks}
-        self.tokenized = [_tokenize(c.text) for c in self.chunks]
+        self.tokenized = [_tokenize(c.index_text) for c in self.chunks]
         self.bm25 = BM25Okapi(self.tokenized)
 
         with (path / "bm25.pkl").open("wb") as f:
@@ -48,7 +48,7 @@ class HybridIndex:
             metadata={"hnsw:space": "cosine"},
         )
         if self.chunks:
-            embeddings = client.embed([c.text for c in self.chunks], kind="doc")
+            embeddings = client.embed([c.index_text for c in self.chunks], kind="doc")
             self.collection.add(
                 ids=[c.id for c in self.chunks],
                 embeddings=embeddings,

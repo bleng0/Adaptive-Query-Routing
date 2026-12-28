@@ -30,3 +30,10 @@ def test_real_corpus_chunks():
     chunks = chunk_documents(load_documents(DOCS_DIR))
     assert len(chunks) >= 20
     assert all(c.text.strip() for c in chunks)
+
+
+def test_vendor_register_chunks_are_indexed_with_vendor_name():
+    chunks = chunk_documents(load_documents(DOCS_DIR))
+    ledgerly = next(c for c in chunks if c.doc == "vendor_register" and c.section == "Ledgerly")
+    assert "Ledgerly" not in ledgerly.text
+    assert "Ledgerly" in ledgerly.index_text

@@ -3,7 +3,7 @@ import json
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.config import CONF_THRESHOLD, DOCS_DIR, INDEX_DIR, LLM_MODEL, ROOT
 from app.llm import LLMUnavailable, OllamaClient
@@ -25,6 +25,8 @@ def get_engine() -> Engine:
 class AskRequest(BaseModel):
     question: str
     mode: str = "auto"
+    # Auto mode only; None uses CONF_THRESHOLD.
+    threshold: float | None = Field(default=None, ge=0, le=1)
 
 
 @app.get("/")
@@ -38,7 +40,7 @@ def root():
 @app.post("/api/ask")
 def api_ask(req: AskRequest, engine: Engine = Depends(get_engine)):
     try:
-        res = engine.ask(req.question, mode=req.mode)
+        res = engine.ask(req.question, mode=req.mode, threshold=req.threshold)
         return res.to_dict()
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

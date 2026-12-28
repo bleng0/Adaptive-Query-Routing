@@ -25,8 +25,16 @@ Confidence is computed on the top-5 hybrid hits:
 - `cue`: `-0.15` penalty when the question contains multi-hop relationship phrasing (e.g. `"by name"`, `"reports to"`, `"whose"`).
 
 Two escalation stages:
-1. **Retrieval stage:** `score < CONF_THRESHOLD` (default `0.55`) skips the hybrid LLM call and routes directly to GraphRAG.
+1. **Retrieval stage:** `score < CONF_THRESHOLD` (default `0.70`) skips the hybrid LLM call and routes directly to GraphRAG.
 2. **Answer stage:** if the hybrid LLM reply is `NOT_FOUND`, RouteLens escalates to GraphRAG.
+
+In Auto mode the threshold can also be set per question, with the slider in the UI or `threshold` (0 to 1) in `POST /api/ask`.
+
+All 5 hits feed the confidence score, but only the best 3 are sent to the LLM.
+
+**Graph route:** starts from the best 3 hits and, for each role or vendor mentioned, adds the chunk that defines it (up to 3 more). Added chunks are read too, so vendor → role → person → manager chains are followed.
+
+**Headings:** each chunk is indexed together with its section heading (`Chunk.index_text`). After changing documents or indexing code, rebuild with `python -m app.build_index`.
 
 ## Setup (Windows / PowerShell)
 
@@ -53,17 +61,20 @@ python eval/run_eval.py
 
 ### Results
 
+Measured on 28 December 2026 through the running app: 30 questions, 2 rounds, identical grading in both.
+
 | Route | Single | Multi | Overall | Avg s | Tokens | Esc |
 |---|---|---|---|---|---|---|
-| vector | 0.933 | 0.267 | 0.600 | 25.78 | 423 | 0% |
-| graph | 0.733 | 0.400 | 0.567 | 31.02 | 942 | 100% |
-| auto | 0.800 | 0.400 | 0.600 | 29.07 | 606 | 37% |
-| oracle | 0.933 | 0.400 | 0.667 | 25.01 | 475 | 0% |
+| vector | 0.933 | 0.200 | 0.567 | 0.41 | 383 | 0% |
+| graph | 1.000 | 1.000 | 1.000 | 0.57 | 601 | 100% |
+| auto | 0.933 | 1.000 | 0.967 | 0.51 | 519 | 57% |
+
+The retrieval was improved using these questions. On 20 new ones: vector 13, graph 17, auto 17.
 
 ### Tests
 
 ```
-31 passed, 1 warning in 5.06s
+37 passed
 ```
 
 ## Limitations

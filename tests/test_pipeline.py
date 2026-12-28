@@ -29,6 +29,17 @@ def test_auto_stays_vector(tmp_path):
     assert res.escalated is False
 
 
+def test_threshold_can_be_set_per_question(tmp_path):
+    engine = make_engine(tmp_path, replies=["Answer [1]", "Answer [1]", "Answer [1]"], threshold=0.0)
+    res = engine.ask("How many days of annual leave?", threshold=1.0)
+    assert res.escalation_stage == "retrieval"
+    assert "threshold 1.00" in res.confidence.reasons[-1]
+    # The engine's own default is untouched, and 0 is a real value, not "unset".
+    assert engine.ask("How many days of annual leave?").route == "vector"
+    engine.threshold = 1.0
+    assert engine.ask("How many days of annual leave?", threshold=0.0).route == "vector"
+
+
 def test_empty_question_raises(tmp_path):
     engine = make_engine(tmp_path)
     with pytest.raises(ValueError, match="Question is empty"):

@@ -33,6 +33,19 @@ def test_ask_empty_is_400(tmp_path):
         app.dependency_overrides.clear()
 
 
+def test_ask_accepts_threshold_and_rejects_out_of_range(tmp_path):
+    engine = make_engine(tmp_path, replies=["24 days [1]."], threshold=0.0)
+    app.dependency_overrides[get_engine] = lambda: engine
+    try:
+        client = TestClient(app)
+        body = {"question": "How many days of annual leave?", "mode": "auto"}
+        resp = client.post("/api/ask", json={**body, "threshold": 1.0})
+        assert resp.json()["escalation_stage"] == "retrieval"
+        assert client.post("/api/ask", json={**body, "threshold": 1.5}).status_code == 422
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_ask_ollama_down_is_503(tmp_path):
     engine = make_engine(tmp_path)
 

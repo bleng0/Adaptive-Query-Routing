@@ -13,6 +13,17 @@ class Chunk(_DictMixin):
     section: str
     text: str
 
+    @property
+    def index_text(self) -> str:
+        """Text used for search and triple extraction: the body plus its heading.
+
+        Without the heading, the "Ledgerly" section of the vendor register never
+        mentions Ledgerly. Intro chunks already start with the document title.
+        """
+        if self.section == "Intro":
+            return self.text
+        return f"{self.doc.replace('_', ' ')} › {self.section}: {self.text}"
+
 
 @dataclass
 class Hit(_DictMixin):
